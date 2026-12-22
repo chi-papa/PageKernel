@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>EC Page Builder（楽天・Yahoo! 商品ページ制作ツール）</title>
+  <link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+  <!-- Header -->
+  <header class="topbar">
+    <div class="brand">
+      <h1>EC Page Builder</h1>
+      <span class="badge-ver">Microkernel v1.0.1</span>
+    </div>
+
+    <div class="mode-switch">
+      <button type="button" id="btnModeBuilder" class="mode-btn active">🧱 ビルダーモード</button>
+      <button type="button" id="btnModeConverter" class="mode-btn">🔄 楽天HTML → Yahoo!変換</button>
+    </div>
+
+    <div class="top-actions">
+      <button type="button" id="btnLoadSample" class="btn btn-dark btn-sm">サンプル読込</button>
+      <button type="button" id="btnExportDraft" class="btn btn-dark btn-sm">作業保存</button>
+      <button type="button" id="btnImportDraft" class="btn btn-dark btn-sm">作業読込</button>
+      <input type="file" id="importDraftFile" accept=".json" class="hidden">
+      <button type="button" id="btnResetDraft" class="btn btn-dark btn-sm">新規クリア</button>
+      <button type="button" id="btnOpenSettings" class="btn btn-primary btn-sm">⚙ 店舗設定</button>
+    </div>
+  </header>
+
+  <!-- First-time Setup Banner -->
+  <div id="setupBanner" class="setup-banner hidden">
+    <span>⚠ 店舗URLが未設定です（現在は仮URLで出力されます）。設定はブラウザ内にのみ保存され、GitHubには公開されません。</span>
+    <button type="button" id="btnBannerSettings" class="btn btn-sm">今すぐ店舗URLを設定する</button>
+  </div>
+
+  <!-- Datalists shared across plugins -->
+  <datalist id="ec-dl-inunit">
+    <option value="個入"></option>
+    <option value="枚"></option>
+    <option value="枚入"></option>
+    <option value="本"></option>
+    <option value="本入"></option>
+    <option value="袋"></option>
+    <option value="袋入"></option>
+    <option value="パック"></option>
+    <option value="セット"></option>
+    <option value="kg"></option>
+    <option value="g"></option>
+  </datalist>
+  <datalist id="ec-dl-unit">
+    <option value="箱"></option>
+    <option value="個"></option>
+    <option value="袋"></option>
+    <option value="本"></option>
+    <option value="個セット"></option>
+    <option value="本セット"></option>
+    <option value="袋セット"></option>
+    <option value="箱セット"></option>
+    <option value="セット"></option>
+    <option value="枚"></option>
+    <option value="ケース"></option>
+    <option value="パック"></option>
+  </datalist>
+
+  <!-- VIEW 1: Builder Mode -->
+  <main id="builderView" class="workspace">
+    <!-- Left Column: Editor -->
+    <section class="panel">
+      <div class="panel-hd">
+        <h2>1. 商品共通設定 ＆ ブロック構成</h2>
+        <label style="font-size:12px;display:inline-flex;align-items:center;gap:5px;cursor:pointer">
+          <input type="checkbox" id="metaIncludeComments" checked> 楽天PC1に区切りコメント自動付与
+        </label>
+      </div>
+      <div class="panel-bd">
+        <div class="grid2 fg">
+          <div>
+            <label>共通商品コード（まとめ買い等で自動参照）</label>
+            <input type="text" id="metaCode" placeholder="例: sima7040">
+          </div>
+          <div>
+            <label>画像ALT用キーワード（消し忘れ防止）</label>
+            <input type="text" id="metaAlt" placeholder="例: 業務用スズメバチ捕獲器 カップ型 蜂駆除">
+          </div>
+        </div>
+
+        <div class="fg">
+          <label>送料案内（Yahoo! 一言コメント ＆ PC・SP共有の先頭に自動出力）</label>
+          <input type="text" id="metaShipping" placeholder="空欄なら送料案内なし">
+          <div id="shippingChips" class="chips"></div>
+        </div>
+
+        <div class="fg">
+          <label>Yahoo! PC・SP共有の末尾定型文</label>
+          <input type="text" id="metaSpNotice" placeholder="例: ※スマートフォンでご注文の際は、PC版商品説明も必ずご確認ください。">
+        </div>
+
+        <div style="margin-top:12px">
+          <div style="font-size:12px;font-weight:700;color:#475569">パーツを追加（プラグイン一覧）</div>
+          <div id="pluginPalette" class="plugin-palette"></div>
+        </div>
+
+        <div id="blockList" class="block-list"></div>
+      </div>
+    </section>
+
+    <!-- Right Column: Live Output & Preview -->
+    <section class="panel panel-sticky">
+      <div class="panel-hd">
+        <h2>2. モール別コード出力 ＆ プレビュー</h2>
+        <button type="button" id="btnSendToConv" class="btn btn-sm" title="生成した楽天PC1を変換タブへ送って検証">変換タブでテスト →</button>
+      </div>
+      <div class="panel-bd">
+        <div class="mall-tabs">
+          <button type="button" id="tabMallRk" class="mall-tab">楽天市場（3箱）</button>
+          <button type="button" id="tabMallYh" class="mall-tab">Yahoo!ショッピング（7箱）</button>
+        </div>
+
+        <div id="boxTabs" class="box-tabs"></div>
+
+        <div class="box-meta">
+          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+            <b id="outBoxName"></b>
+            <span id="outRuleBadge" class="rule-badge"></span>
+            <span id="outCharCount" style="color:#64748b;font-size:11.5px"></span>
+          </div>
+          <button type="button" id="btnCopyOut" class="btn btn-primary btn-sm">📋 この箱をコピー</button>
+        </div>
+
+        <textarea id="outCode" class="code-out" readonly></textarea>
+
+        <div class="preview-wrap">
+          <div class="preview-hd">
+            <span>表示プレビュー（参考）</span>
+            <span style="font-weight:400;color:#64748b">※実際のモールCSSにより微差あり</span>
+          </div>
+          <div id="outPreview" class="preview-box"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- VIEW 2: Rakuten HTML -> Yahoo! Converter Mode -->
+  <main id="converterView" class="converter-view hidden">
+    <section class="panel">
+      <div class="panel-hd">
+        <h2>楽天HTML入力（区切りコメント対応）</h2>
+      </div>
+      <div class="panel-bd">
+        <div style="font-size:12px;color:#475569;margin-bottom:6px">
+          カーソル位置へ区切りコメントをワンクリック挿入できます（規約の詳細は <code>README.md</code> 参照）：
+        </div>
+        <div class="chips" style="margin-bottom:10px">
+          <button type="button" class="chip cmt-ins-btn" data-cmt="<!-- @Y:共有 #概要 -->">@Y:共有 #概要</button>
+          <button type="button" class="chip cmt-ins-btn" data-cmt="<!-- @Y:PCメイン+SP #まとめ買い -->">@Y:PCメイン+SP #まとめ買い</button>
+          <button type="button" class="chip cmt-ins-btn" data-cmt="<!-- @Y:OP1+SP #手順 -->">@Y:OP1+SP #手順</button>
+          <button type="button" class="chip cmt-ins-btn" data-cmt="<!-- @Y:OP2 #関連商品 -->">@Y:OP2 #関連商品</button>
+          <button type="button" class="chip cmt-ins-btn" data-cmt="<!-- @Y:OP2 #自由文 -->">@Y:OP2 #自由文</button>
+          <button type="button" class="chip cmt-ins-btn" data-cmt="<!-- @Y:なし -->">@Y:なし（楽天のみ）</button>
+          <button type="button" class="chip cmt-ins-btn" data-cmt="<!-- @IMG:filename.jpg -->">@IMG:画像</button>
+        </div>
+        <textarea id="convInput" rows="20" style="font-family:monospace;font-size:12px" placeholder="<!-- @Y:共有 #概要 -->&#10;ここに楽天のHTMLを貼り付けると、右側へYahoo!各箱用に変換されます。"></textarea>
+        <div id="convLog" class="help-text" style="margin-top:8px"></div>
+      </div>
+    </section>
+
+    <section class="panel">
+      <div class="panel-hd">
+        <h2>Yahoo! 変換結果（自動振り分け）</h2>
+      </div>
+      <div class="panel-bd">
+        <div id="convBoxTabs" class="box-tabs"></div>
+        <div class="box-meta">
+          <div style="display:flex;align-items:center;gap:6px">
+            <b id="convBoxName"></b>
+            <span id="convRuleBadge" class="rule-badge"></span>
+            <span id="convCharCount" style="color:#64748b;font-size:11.5px"></span>
+          </div>
+          <button type="button" id="btnConvCopy" class="btn btn-yh btn-sm">📋 この箱をコピー</button>
+        </div>
+        <textarea id="convOutCode" class="code-out" readonly></textarea>
+        <div class="preview-wrap">
+          <div class="preview-hd"><span>Yahoo! プレビュー（参考）</span></div>
+          <div id="convPreview" class="preview-box"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Settings Modal -->
+  <div id="settingsModal" class="modal-backdrop hidden">
+    <div class="modal">
+      <div class="modal-hd">
+        <h3>⚙ 店舗設定（ブラウザ保存・バックアップ対応）</h3>
+        <button type="button" id="btnCloseSettings" class="btn btn-dark btn-sm">×</button>
+      </div>
+      <div class="modal-bd">
+        <p class="help-text" style="margin-top:0;margin-bottom:12px">
+          ここで入力した店舗URLは<strong>お使いのブラウザ（localStorage）にのみ保存</strong>されます。GitHub上のソースコードには一切含まれません。消去に備えて下の「設定をJSON保存」で手元に控えを残しておくことをおすすめします。
+        </p>
+        <div class="fg">
+          <label>店舗メモ名（任意・画面管理用）</label>
+          <input type="text" id="setShopLabel" placeholder="例: 自社ショップ">
+        </div>
+        <div class="fg">
+          <label>楽天市場 店舗ベースURL</label>
+          <input type="url" id="setRkShop" placeholder="例: https://item.rakuten.co.jp/your-shop/">
+        </div>
+        <div class="fg">
+          <label>楽天市場 画像ベースURL（ファイル名短縮入力時の補完用）</label>
+          <input type="url" id="setRkImg" placeholder="例: https://image.rakuten.co.jp/your-shop/cabinet/01234567/">
+        </div>
+        <div class="fg">
+          <label>Yahoo!ショッピング 店舗ベースURL</label>
+          <input type="url" id="setYhShop" placeholder="例: https://store.shopping.yahoo.co.jp/your-shop/">
+        </div>
+        <div class="fg">
+          <label>Yahoo!ショッピング 画像ベースURL（ファイル名短縮入力時の補完用）</label>
+          <input type="url" id="setYhImg" placeholder="例: https://shopping.c.yimg.jp/lib/your-shop/">
+        </div>
+        <div class="fg">
+          <label>送料案内プリセット（1行につき1パターン）</label>
+          <textarea id="setShipPresets" rows="3"></textarea>
+        </div>
+        <div class="fg">
+          <label>Yahoo! PC・SP共有 末尾の標準定型文</label>
+          <input type="text" id="setSpNotice">
+        </div>
+      </div>
+      <div class="modal-ft">
+        <div style="display:flex;gap:6px">
+          <button type="button" id="btnExportSettings" class="btn btn-sm">💾 設定をJSON保存</button>
+          <button type="button" id="btnImportSettings" class="btn btn-sm">📂 設定をJSON読込</button>
+          <input type="file" id="importSettingsFile" accept=".json" class="hidden">
+        </div>
+        <div style="display:flex;gap:6px">
+          <button type="button" id="btnCancelSettings" class="btn btn-sm">キャンセル</button>
+          <button type="button" id="btnSaveSettings" class="btn btn-primary btn-sm">保存する</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast"></div>
+
+  <!-- Core Scripts (kernel.js must load BEFORE plugins/*.js so registerPlugin is defined) -->
+  <script src="core/url-helper.js"></script>
+  <script src="core/compiler.js"></script>
+  <script src="core/parser.js"></script>
+  <script src="core/kernel.js"></script>
+
+  <!-- Plugins: Add new template JS files here -->
+  <script src="plugins/summary.js"></script>
+  <script src="plugins/bulk-table.js"></script>
+  <script src="plugins/steps.js"></script>
+  <script src="plugins/free-block.js"></script>
+  <script src="plugins/related-grid.js"></script>
+</body>
+</html>
